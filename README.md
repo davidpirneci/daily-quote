@@ -16,6 +16,11 @@ One quote a day, typeset for a Boox Note Air 2 (10.3", 1872×1404, 226 ppi). A G
 - **Ghosting:** if the old page shows through after load, do one manual full refresh (or set the browser's full-refresh interval to 1).
 - Leave the tab open if you like: when you come back on a new day with Wi-Fi on, it reloads itself to today's quote. Offline, it stays on the last quote instead of showing an error.
 
+## Romanian
+
+- Tap **Română / English** in the footer. The choice is remembered on the device. `?lang=ro` in the URL also sets it.
+- Greeting, date and footer are always translated. To translate the quote itself, add a free DeepL API key: repo → Settings → Secrets and variables → Actions → New repository secret, named `DEEPL_API_KEY`. Without the key, the Romanian page shows the English quote.
+
 ## What's tuned for e-ink
 
 - Pure black on white only (greys dither on e-ink), no lines thinner than 3 device pixels, no animation.
