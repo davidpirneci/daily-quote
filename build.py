@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Daily quote page, tuned for a Boox Note Air 2 (10.3" e-ink, 1872x1404, 226 ppi).
 
-Pulls today's quote from ZenQuotes server-side, optionally translates it to
-Romanian with DeepL (set DEEPL_API_KEY), keeps a history, and writes a static
+Pulls today's quote from ZenQuotes server-side, translates it to
+Romanian (DeepL if DEEPL_API_KEY is set, else MyMemory), keeps a history, and writes a static
 page to _site/. Standard library only.
 """
+
 import html
 import json
 import os
 import re
 import shutil
 import sys
+import urllib.parse
 import urllib.request
 from datetime import date, datetime
 from pathlib import Path
@@ -26,29 +28,77 @@ UA = {"User-Agent": "daily-quote-eink/1.1"}
 
 # Used only if the API is down. Public-domain translations: (en, ro, author_en, author_ro)
 FALLBACK = [
-    ("No longer talk at all about the kind of man that a good man ought to be, but be such.",
-     "Nu mai vorbi deloc despre cum ar trebui să fie un om bun, ci fii unul.", "Marcus Aurelius", "Marcus Aurelius"),
-    ("The best way of avenging thyself is not to become like the wrong doer.",
-     "Cea mai bună răzbunare este să nu devii asemenea celui care ți-a greșit.", "Marcus Aurelius", "Marcus Aurelius"),
-    ("We suffer more often in imagination than in reality.",
-     "Suferim mai des în închipuire decât în realitate.", "Seneca", "Seneca"),
-    ("While we are postponing, life speeds by.",
-     "Cât timp amânăm, viața trece în grabă.", "Seneca", "Seneca"),
-    ("Of things some are in our power, and others are not.",
-     "Dintre lucruri, unele sunt în puterea noastră, altele nu.", "Epictetus", "Epictet"),
-    ("Our life is frittered away by detail. Simplify, simplify.",
-     "Viața ne este risipită în mărunțișuri. Simplifică, simplifică.", "Henry David Thoreau", "Henry David Thoreau"),
-    ("Trust thyself: every heart vibrates to that iron string.",
-     "Ai încredere în tine: fiecare inimă vibrează la acea coardă de fier.", "Ralph Waldo Emerson", "Ralph Waldo Emerson"),
-    ("Lost time is never found again.",
-     "Timpul pierdut nu se mai găsește niciodată.", "Benjamin Franklin", "Benjamin Franklin"),
-    ("A journey of a thousand miles begins with a single step.",
-     "O călătorie de o mie de mile începe cu un singur pas.", "Lao Tzu", "Lao Tse"),
+    (
+        "No longer talk at all about the kind of man that a good man ought to be, but be such.",
+        "Nu mai vorbi deloc despre cum ar trebui să fie un om bun, ci fii unul.",
+        "Marcus Aurelius",
+        "Marcus Aurelius",
+    ),
+    (
+        "The best way of avenging thyself is not to become like the wrong doer.",
+        "Cea mai bună răzbunare este să nu devii asemenea celui care ți-a greșit.",
+        "Marcus Aurelius",
+        "Marcus Aurelius",
+    ),
+    (
+        "We suffer more often in imagination than in reality.",
+        "Suferim mai des în închipuire decât în realitate.",
+        "Seneca",
+        "Seneca",
+    ),
+    (
+        "While we are postponing, life speeds by.",
+        "Cât timp amânăm, viața trece în grabă.",
+        "Seneca",
+        "Seneca",
+    ),
+    (
+        "Of things some are in our power, and others are not.",
+        "Dintre lucruri, unele sunt în puterea noastră, altele nu.",
+        "Epictetus",
+        "Epictet",
+    ),
+    (
+        "Our life is frittered away by detail. Simplify, simplify.",
+        "Viața ne este risipită în mărunțișuri. Simplifică, simplifică.",
+        "Henry David Thoreau",
+        "Henry David Thoreau",
+    ),
+    (
+        "Trust thyself: every heart vibrates to that iron string.",
+        "Ai încredere în tine: fiecare inimă vibrează la acea coardă de fier.",
+        "Ralph Waldo Emerson",
+        "Ralph Waldo Emerson",
+    ),
+    (
+        "Lost time is never found again.",
+        "Timpul pierdut nu se mai găsește niciodată.",
+        "Benjamin Franklin",
+        "Benjamin Franklin",
+    ),
+    (
+        "A journey of a thousand miles begins with a single step.",
+        "O călătorie de o mie de mile începe cu un singur pas.",
+        "Lao Tzu",
+        "Lao Tse",
+    ),
 ]
 
 RO_DAYS = ["Luni", "Marți", "Miercuri", "Joi", "Vineri", "Sâmbătă", "Duminică"]
-RO_MONTHS = ["ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iulie",
-             "august", "septembrie", "octombrie", "noiembrie", "decembrie"]
+RO_MONTHS = [
+    "ianuarie",
+    "februarie",
+    "martie",
+    "aprilie",
+    "mai",
+    "iunie",
+    "iulie",
+    "august",
+    "septembrie",
+    "octombrie",
+    "noiembrie",
+    "decembrie",
+]
 
 
 def fetch_quote():
@@ -62,21 +112,57 @@ def fetch_quote():
     return q, a
 
 
-def translate_ro(text):
-    """DeepL EN -> RO. Returns None when no key is set or the call fails."""
+def translate_deepl(text):
     key = os.environ.get("DEEPL_API_KEY", "").strip()
     if not key:
         return None
     host = "api-free.deepl.com" if key.endswith(":fx") else "api.deepl.com"
-    body = json.dumps({"text": [text], "source_lang": "EN", "target_lang": "RO"}).encode()
-    req = urllib.request.Request(f"https://{host}/v2/translate", data=body, headers={
-        **UA, "Authorization": f"DeepL-Auth-Key {key}", "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            return json.load(r)["translations"][0]["text"].strip()
-    except Exception as e:
-        print(f"DeepL failed ({e}), Romanian page keeps the English quote", file=sys.stderr)
-        return None
+    body = json.dumps(
+        {"text": [text], "source_lang": "EN", "target_lang": "RO"}
+    ).encode()
+    req = urllib.request.Request(
+        f"https://{host}/v2/translate",
+        data=body,
+        headers={
+            **UA,
+            "Authorization": f"DeepL-Auth-Key {key}",
+            "Content-Type": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)["translations"][0]["text"].strip()
+
+
+def translate_mymemory(text):
+    """Free, no account needed (about 5000 characters a day)."""
+    qs = urllib.parse.urlencode({"q": text, "langpair": "en|ro"})
+    req = urllib.request.Request(
+        f"https://api.mymemory.translated.net/get?{qs}", headers=UA
+    )
+    with urllib.request.urlopen(req, timeout=20) as r:
+        data = json.load(r)
+    out = html.unescape(
+        (data.get("responseData") or {}).get("translatedText") or ""
+    ).strip()
+    if (
+        str(data.get("responseStatus")) != "200"
+        or not out
+        or "MYMEMORY WARNING" in out.upper()
+    ):
+        raise ValueError(f"bad response: {str(data)[:200]}")
+    return out
+
+
+def translate_ro(text):
+    """EN -> RO. DeepL if DEEPL_API_KEY is set, else MyMemory. Returns (text, provider) or (None, None)."""
+    for name, fn in (("DeepL", translate_deepl), ("MyMemory", translate_mymemory)):
+        try:
+            out = fn(text)
+            if out:
+                return out, name
+        except Exception as e:
+            print(f"{name} failed ({e})", file=sys.stderr)
+    return None, None
 
 
 def no_widow(t):
@@ -96,14 +182,26 @@ def typeset_ro(t):
     t = re.sub(r"\s+", " ", t)
     t = t.replace("...", "\u2026").replace(" -- ", " \u2013 ").replace("--", "\u2013")
     t = re.sub(r'"([^"]*)"', "\u201e\\1\u201d", t).replace("'", "\u2019")  # „...”
-    t = t.replace("\u015f", "\u0219").replace("\u0163", "\u021b")        # cedilla -> comma-below
+    t = t.replace("\u015f", "\u0219").replace(
+        "\u0163", "\u021b"
+    )  # cedilla -> comma-below
     t = t.replace("\u015e", "\u0218").replace("\u0162", "\u021a")
     return no_widow(t)
 
 
 def size_class(text):
     n = len(text)
-    return "xl" if n < 60 else "l" if n < 120 else "m" if n < 200 else "s" if n < 300 else "xs"
+    return (
+        "xl"
+        if n < 60
+        else "l"
+        if n < 120
+        else "m"
+        if n < 200
+        else "s"
+        if n < 300
+        else "xs"
+    )
 
 
 def days_left_ro(n):
@@ -115,18 +213,24 @@ def days_left_ro(n):
     return f"mai sunt {n} {de}zile din an"
 
 
-LATIN = ("U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,"
-         "U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD")
-LATIN_EXT = ("U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,"
-             "U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF")
+LATIN = (
+    "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,"
+    "U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"
+)
+LATIN_EXT = (
+    "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,"
+    "U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF"
+)
 
 
 def font_faces():
     out = []
     for sub, rng in (("latin", LATIN), ("latin-ext", LATIN_EXT)):
         for w, style in ((500, "normal"), (600, "normal"), (500, "italic")):
-            out.append(f'@font-face{{font-family:L;src:url(fonts/literata-{sub}-{w}-{style}.woff2) format("woff2");'
-                       f'font-weight:{w};font-style:{style};font-display:block;unicode-range:{rng}}}')
+            out.append(
+                f'@font-face{{font-family:L;src:url(fonts/literata-{sub}-{w}-{style}.woff2) format("woff2");'
+                f"font-weight:{w};font-style:{style};font-display:block;unicode-range:{rng}}}"
+            )
     return "\n".join(out)
 
 
@@ -245,7 +349,12 @@ MANIFEST = {
     "theme_color": "#ffffff",
     "icons": [
         {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
-        {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+        {
+            "src": "icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable",
+        },
     ],
 }
 
@@ -263,19 +372,28 @@ def main():
         q_en, a_en = fetch_quote()
         a_ro = a_en
         # Reuse today's translation on reruns, so DeepL is called once a day
-        q_ro = earlier.get("ro") if earlier.get("quote") == q_en else None
-        q_ro = q_ro or translate_ro(q_en)
+        same = earlier.get("quote") == q_en and earlier.get("ro")
+        q_ro, via = (
+            (earlier["ro"], earlier.get("ro_via", "DeepL"))
+            if same
+            else translate_ro(q_en)
+        )
         src_en = 'Quote via <a href="https://zenquotes.io/">ZenQuotes API</a>'
-        src_ro = 'Citat prin <a href="https://zenquotes.io/">ZenQuotes API</a>' + (" &middot; tradus cu DeepL" if q_ro else "")
+        src_ro = 'Citat prin <a href="https://zenquotes.io/">ZenQuotes API</a>' + (
+            f" &middot; tradus cu {via}" if q_ro else ""
+        )
     except Exception as e:  # network, JSON, rate limit
         print(f"API failed ({e}), using fallback", file=sys.stderr)
         q_en, q_ro, a_en, a_ro = FALLBACK[doy % len(FALLBACK)]
+        via = None
         src_en, src_ro = "Offline quote", "Citat offline"
 
     history = [h for h in history if h.get("date") != iso]
     entry = {"date": iso, "quote": q_en, "author": a_en}
     if q_ro:
         entry["ro"] = q_ro
+        if via:
+            entry["ro_via"] = via
     history.append(entry)
     HISTORY.write_text(json.dumps(history, indent=1, ensure_ascii=False) + "\n")
 
@@ -288,22 +406,34 @@ def main():
     (OUT / "history.json").write_text(HISTORY.read_text(), encoding="utf-8")
 
     en = typeset_en(q_en)
-    ro = typeset_ro(q_ro) if q_ro else en  # no translation: Romanian page shows the English quote
+    ro = (
+        typeset_ro(q_ro) if q_ro else en
+    )  # no translation: Romanian page shows the English quote
     esc = lambda s: html.escape(s, quote=False)
-    (OUT / "index.html").write_text(PAGE.substitute(
-        fonts=font_faces(),
-        iso=iso,
-        mark="&ldquo;",
-        date_en=f"{now:%A}, {now.day} {now:%B}",
-        date_ro=f"{RO_DAYS[now.weekday()]}, {now.day} {RO_MONTHS[now.month - 1]}",
-        quote_en=esc(en), size_en=size_class(en),
-        quote_ro=esc(ro), size_ro=size_class(ro), quote_ro_lang="ro" if q_ro else "en",
-        author_en=esc(a_en), author_ro=esc(a_ro),
-        doy=doy,
-        left_en="last day of the year" if left == 0 else f"{left} day{'s' if left != 1 else ''} left this year",
-        left_ro=days_left_ro(left),
-        source_en=src_en, source_ro=src_ro,
-    ), encoding="utf-8")
+    (OUT / "index.html").write_text(
+        PAGE.substitute(
+            fonts=font_faces(),
+            iso=iso,
+            mark="&ldquo;",
+            date_en=f"{now:%A}, {now.day} {now:%B}",
+            date_ro=f"{RO_DAYS[now.weekday()]}, {now.day} {RO_MONTHS[now.month - 1]}",
+            quote_en=esc(en),
+            size_en=size_class(en),
+            quote_ro=esc(ro),
+            size_ro=size_class(ro),
+            quote_ro_lang="ro" if q_ro else "en",
+            author_en=esc(a_en),
+            author_ro=esc(a_ro),
+            doy=doy,
+            left_en="last day of the year"
+            if left == 0
+            else f"{left} day{'s' if left != 1 else ''} left this year",
+            left_ro=days_left_ro(left),
+            source_en=src_en,
+            source_ro=src_ro,
+        ),
+        encoding="utf-8",
+    )
     print(f"{iso}: {q_en} — {a_en}" + (f"\n   RO: {q_ro}" if q_ro else ""))
 
 

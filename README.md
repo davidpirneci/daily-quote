@@ -19,7 +19,7 @@ One quote a day, typeset for a Boox Note Air 2 (10.3", 1872×1404, 226 ppi). A G
 ## Romanian
 
 - Tap **Română / English** in the footer. The choice is remembered on the device. `?lang=ro` in the URL also sets it.
-- Greeting, date and footer are always translated. To translate the quote itself, add a free DeepL API key: repo → Settings → Secrets and variables → Actions → New repository secret, named `DEEPL_API_KEY`. Without the key, the Romanian page shows the English quote.
+- Greeting, date, footer and the quote are translated. The quote goes through MyMemory (free, no account). For better Romanian, add a free DeepL API key: repo → Settings → Secrets and variables → Actions → New repository secret, named `DEEPL_API_KEY`. DeepL is then used first, with MyMemory as backup.
 
 ## What's tuned for e-ink
 
@@ -37,3 +37,4 @@ One quote a day, typeset for a Boox Note Air 2 (10.3", 1872×1404, 226 ppi). A G
 - Test locally: `python3 build.py`, then open `_site/index.html`.
 
 Quotes from [ZenQuotes API](https://zenquotes.io/), with attribution as their free tier requires. Font: Literata (SIL Open Font License, see `fonts/OFL.txt`).
+
