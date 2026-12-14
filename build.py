@@ -239,8 +239,9 @@ PAGE = Template("""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light only">
-<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -254,37 +255,52 @@ if (L === 'ro') { document.documentElement.classList.add('ro'); document.documen
 </script>
 <style>
 $fonts
-/* E-ink rules: pure #000 on #fff only (grey dithers), no hairlines, no motion. */
+/* Boox first: pure black on white (grey dithers on e-ink), thick lines, no motion.
+   Phones and laptops get a dark version only when the device asks for it. */
+:root{--bg:#fff;--ink:#000;--line:max(2px,.45vmin)}
+@media (prefers-color-scheme:dark){:root{--bg:#0e0e0e;--ink:#efede8}}
 *{box-sizing:border-box;margin:0;min-width:0}
-html{background:#fff;color:#000;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg);color:var(--ink);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 html.ro .en,html:not(.ro) .ro{display:none!important}
 body{font-family:L,Georgia,serif;font-weight:500;height:100vh;height:100dvh;overflow:hidden;
   display:grid;grid-template-rows:auto minmax(0,1fr) auto;
-  padding:max(3.6vmin,env(safe-area-inset-top)) 6vmin max(3vmin,env(safe-area-inset-bottom));
+  padding:max(3.6vmin,14px,env(safe-area-inset-top)) max(6vmin,18px,env(safe-area-inset-right)) max(3vmin,12px,env(safe-area-inset-bottom)) max(6vmin,18px,env(safe-area-inset-left));
   font-kerning:normal;font-variant-ligatures:common-ligatures;text-rendering:optimizeLegibility}
-header,footer{display:flex;justify-content:space-between;align-items:center;gap:3vmin;white-space:nowrap}
-header{font-weight:600;font-size:max(15px,2.6vmin);padding-bottom:1.8vmin;border-bottom:max(3px,.5vmin) solid #000}
-.hi{display:flex;align-items:center;gap:1.4vmin}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.4em 1.5em;
+  font-weight:600;font-size:clamp(14px,2.6vmin,28px);padding-bottom:.7em;border-bottom:var(--line) solid var(--ink)}
+.hi{display:flex;align-items:center;gap:.55em}
 .hi svg{width:1.5em;height:1.5em;flex:none}
-footer{font-size:max(13px,1.9vmin);padding-top:1.3vmin;border-top:max(3px,.5vmin) solid #000}
-footer a{color:#000;text-decoration-thickness:max(1.5px,.18vmin);text-underline-offset:.2em}
-.end{display:flex;align-items:center;gap:2.4vmin}
-#lang{font:600 max(13px,1.9vmin)/1 L,Georgia,serif;color:#000;background:#fff;border:max(2px,.35vmin) solid #000;
-  border-radius:99px;padding:.55em 1.1em;min-height:40px;cursor:pointer}
-#lang:active{background:#000;color:#fff}
-main{display:flex;flex-direction:column;justify-content:center;width:min(100%,80vw);margin:0 auto;padding:2.5vmin 0;overflow:hidden}
+footer{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.5em 1.6em;
+  font-size:clamp(12px,1.9vmin,19px);padding-top:.75em;border-top:var(--line) solid var(--ink)}
+.src{justify-self:end;text-align:end}
+footer a{color:inherit;text-decoration-thickness:max(1.5px,.16vmin);text-underline-offset:.2em}
+#lang{font:600 1em/1 L,Georgia,serif;color:var(--ink);background:var(--bg);border:max(2px,.3vmin) solid var(--ink);
+  border-radius:99px;padding:.65em 1.15em;min-height:40px;cursor:pointer}
+#lang:active{background:var(--ink);color:var(--bg)}
+#lang:focus-visible{outline:max(2px,.3vmin) solid var(--ink);outline-offset:3px}
+main{display:flex;flex-direction:column;justify-content:center;width:fit-content;max-width:min(100%,84vw);margin:0 auto;padding:2.5vmin 0;overflow:hidden}
 .mark{font-weight:600;font-size:13vmin;line-height:1;height:.55em;margin-left:-.06em;overflow:hidden}
-blockquote{font-size:var(--fs);line-height:1.24;letter-spacing:-.01em;text-wrap:pretty;hyphens:manual;overflow-wrap:break-word}
+blockquote{font-size:var(--fs);max-width:21em;line-height:1.24;letter-spacing:-.01em;text-wrap:pretty;hyphens:manual;overflow-wrap:break-word}
 .xl{--fs:7.4vmin}.l{--fs:6.6vmin}.m{--fs:5.6vmin}.s{--fs:4.7vmin}.xs{--fs:4vmin}
-.by{margin-top:.9em;font-style:italic;font-size:max(17px,3.6vmin);display:flex;align-items:center;gap:.6em}
-.by::before{content:"";width:1.7em;border-top:max(3px,.45vmin) solid #000}
-@media (orientation:portrait){main{width:100%}.mark{font-size:15vmin}}
+.by{margin-top:.9em;font-style:italic;font-size:clamp(15px,3.4vmin,38px);display:flex;align-items:center;gap:.6em}
+.by::before{content:"";width:1.7em;border-top:var(--line) solid var(--ink)}
+@media (orientation:portrait){main{max-width:100%}.mark{font-size:15vmin}}
+/* Phones: bigger quote, footer in two rows */
+@media (max-width:600px){
+  .xl{--fs:9.6vmin}.l{--fs:8.2vmin}.m{--fs:7vmin}.s{--fs:6vmin}.xs{--fs:5.2vmin}
+  .mark{font-size:18vmin}
+  footer{grid-template-columns:minmax(0,1fr) auto}
+  .src{grid-column:1/-1;grid-row:2;justify-self:start;text-align:start}
+  #lang{min-height:44px}
+}
+/* Short landscape screens (phone on its side) */
+@media (max-height:500px) and (orientation:landscape){.mark{display:none}main{padding:1vmin 0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body data-date="$iso">
 <header>
-<span class="hi"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 18h20M6 18a6 6 0 0 1 12 0M12 5v3M4.2 10.2l2 2M19.8 10.2l-2 2M2.5 21.5h19"/></svg><span class="en" id="hi-en">Good morning</span><span class="ro" id="hi-ro">Bună dimineața</span></span>
+<span class="hi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 18h20M6 18a6 6 0 0 1 12 0M12 5v3M4.2 10.2l2 2M19.8 10.2l-2 2M2.5 21.5h19"/></svg><span class="en" id="hi-en">Good morning</span><span class="ro" id="hi-ro">Bună dimineața</span></span>
 <span><span class="en">$date_en</span><span class="ro">$date_ro</span></span>
 </header>
 <main>
@@ -295,7 +311,8 @@ blockquote{font-size:var(--fs);line-height:1.24;letter-spacing:-.01em;text-wrap:
 </main>
 <footer>
 <span><span class="en">Day $doy &middot; $left_en</span><span class="ro">Ziua $doy &middot; $left_ro</span></span>
-<span class="end"><span class="en">$source_en</span><span class="ro">$source_ro</span><button id="lang" type="button"><span class="en">Română</span><span class="ro">English</span></button></span>
+<span class="src"><span class="en">$source_en</span><span class="ro">$source_ro</span></span>
+<button id="lang" type="button"><span class="en">Română</span><span class="ro">English</span></button>
 </footer>
 <script>
 {
