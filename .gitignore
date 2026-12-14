@@ -1,0 +1,10 @@
+# Build output
+_site/
+__pycache__/
+
+# Editor temp files
+*.kate-swp
+*.swp
+*~
+.vscode/
+.idea/
