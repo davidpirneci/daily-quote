@@ -27,6 +27,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build page
+        env:
+          DEEPL_API_KEY: ${{ secrets.DEEPL_API_KEY }}
         run: python3 build.py
 
       - name: Commit history
