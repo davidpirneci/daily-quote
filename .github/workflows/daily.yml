@@ -2,7 +2,8 @@ name: Daily quote
 
 on:
   schedule:
-    - cron: "0 3 * * *"   # 05:00 Romania in winter, 06:00 in summer
+    - cron: "17 2 * * *"   # 04:17 Romania (winter)
+    - cron: "43 3 * * *"   # 05:43 backup run, does nothing if the first one worked
   workflow_dispatch:        # "Run workflow" button for manual runs
   push:
     branches: [main]
