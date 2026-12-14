@@ -213,6 +213,46 @@ def days_left_ro(n):
     return f"mai sunt {n} {de}zile din an"
 
 
+# Weather and daylight for the header (Open-Meteo: free, no key, no tracking)
+PLACE = (46.77, 23.59)  # Cluj-Napoca. Change to your own latitude, longitude
+WMO = {
+    0: ("Clear sky", "Senin"), 1: ("Mostly clear", "Predominant senin"), 2: ("Partly cloudy", "Parțial noros"),
+    3: ("Overcast", "Înnorat"), 45: ("Fog", "Ceață"), 48: ("Freezing fog", "Ceață cu chiciură"),
+    51: ("Light drizzle", "Burniță slabă"), 53: ("Drizzle", "Burniță"), 55: ("Heavy drizzle", "Burniță densă"),
+    56: ("Freezing drizzle", "Burniță înghețată"), 57: ("Freezing drizzle", "Burniță înghețată"),
+    61: ("Light rain", "Ploaie slabă"), 63: ("Rain", "Ploaie"), 65: ("Heavy rain", "Ploaie puternică"),
+    66: ("Freezing rain", "Ploaie înghețată"), 67: ("Freezing rain", "Ploaie înghețată"),
+    71: ("Light snow", "Ninsoare slabă"), 73: ("Snow", "Ninsoare"), 75: ("Heavy snow", "Ninsoare puternică"),
+    77: ("Snow grains", "Ninsoare măruntă"), 80: ("Light showers", "Averse slabe"), 81: ("Showers", "Averse"),
+    82: ("Heavy showers", "Averse puternice"), 85: ("Snow showers", "Averse de ninsoare"),
+    86: ("Heavy snow showers", "Averse puternice de ninsoare"), 95: ("Thunderstorm", "Furtună"),
+    96: ("Thunderstorm, hail", "Furtună cu grindină"), 99: ("Thunderstorm, hail", "Furtună cu grindină"),
+}
+
+
+def fetch_weather():
+    """Today's forecast. Returns (line_en, line_ro), or None if it fails."""
+    qs = urllib.parse.urlencode({
+        "latitude": PLACE[0], "longitude": PLACE[1], "timezone": "Europe/Bucharest", "forecast_days": 1,
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset",
+    })
+    try:
+        req = urllib.request.Request(f"https://api.open-meteo.com/v1/forecast?{qs}", headers=UA)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            d = json.load(r)["daily"]
+        sky_en, sky_ro = WMO.get(int(d["weather_code"][0]), ("", ""))
+        deg = lambda t: f"{round(t)}°".replace("-", "−")
+        lo, hi = deg(d["temperature_2m_min"][0]), deg(d["temperature_2m_max"][0])
+        hm = lambda t: t[11:16].lstrip("0") if t[11] == "0" else t[11:16]
+        rise, sset = hm(d["sunrise"][0]), hm(d["sunset"][0])
+    except Exception as e:
+        print(f"Weather failed ({e}), header without weather", file=sys.stderr)
+        return None
+    en = " · ".join(x for x in (sky_en, f"{lo} to {hi}", f"Sunrise {rise}", f"Sunset {sset}") if x)
+    ro = " · ".join(x for x in (sky_ro, f"{lo} … {hi}", f"Răsărit {rise}", f"Apus {sset}") if x)
+    return en, ro
+
+
 LATIN = (
     "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,"
     "U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"
@@ -266,12 +306,17 @@ body{font-family:L,Georgia,serif;font-weight:500;height:100vh;height:100dvh;over
   display:grid;grid-template-rows:auto minmax(0,1fr) auto;
   padding:max(3.6vmin,14px,env(safe-area-inset-top)) max(6vmin,18px,env(safe-area-inset-right)) max(3vmin,12px,env(safe-area-inset-bottom)) max(6vmin,18px,env(safe-area-inset-left));
   font-kerning:normal;font-variant-ligatures:common-ligatures;text-rendering:optimizeLegibility}
-header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.4em 1.5em;
-  font-weight:600;font-size:clamp(14px,2.6vmin,28px);padding-bottom:.7em;border-bottom:var(--line) solid var(--ink)}
+header{font-weight:600;font-size:clamp(14px,2.6vmin,28px);padding-bottom:.7em;border-bottom:var(--line) solid var(--ink)}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.4em 1.5em}
+.wx{font-weight:500;font-size:.8em;margin-top:.45em;padding-left:2.05em}
 .hi{display:flex;align-items:center;gap:.55em}
 .hi svg{width:1.5em;height:1.5em;flex:none}
-footer{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.5em 1.6em;
-  font-size:clamp(12px,1.9vmin,19px);padding-top:.75em;border-top:var(--line) solid var(--ink)}
+footer{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.75em 1.6em;
+  font-size:clamp(12px,1.9vmin,19px)}
+/* The year: solid for the days gone, thin for the days left */
+.year{grid-column:1/-1;display:flex;align-items:center;height:max(7px,1.15vmin)}
+.year i{height:100%;background:var(--ink);flex:none}
+.year::after{content:"";flex:1;border-top:var(--line) solid var(--ink)}
 .src{justify-self:end;text-align:end}
 footer a{color:inherit;text-decoration-thickness:max(1.5px,.16vmin);text-underline-offset:.2em}
 #lang{font:600 1em/1 L,Georgia,serif;color:var(--ink);background:var(--bg);border:max(2px,.3vmin) solid var(--ink);
@@ -290,7 +335,8 @@ blockquote{font-size:var(--fs);max-width:21em;line-height:1.24;letter-spacing:-.
   .xl{--fs:9.6vmin}.l{--fs:8.2vmin}.m{--fs:7vmin}.s{--fs:6vmin}.xs{--fs:5.2vmin}
   .mark{font-size:18vmin}
   footer{grid-template-columns:minmax(0,1fr) auto}
-  .src{grid-column:1/-1;grid-row:2;justify-self:start;text-align:start}
+  .src{grid-column:1/-1;grid-row:3;justify-self:start;text-align:start}
+  .wx{padding-left:0}
   #lang{min-height:44px}
 }
 /* Short landscape screens (phone on its side) */
@@ -300,8 +346,11 @@ blockquote{font-size:var(--fs);max-width:21em;line-height:1.24;letter-spacing:-.
 </head>
 <body data-date="$iso">
 <header>
+<div class="top">
 <span class="hi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 18h20M6 18a6 6 0 0 1 12 0M12 5v3M4.2 10.2l2 2M19.8 10.2l-2 2M2.5 21.5h19"/></svg><span class="en" id="hi-en">Good morning</span><span class="ro" id="hi-ro">Bună dimineața</span></span>
 <span><span class="en">$date_en</span><span class="ro">$date_ro</span></span>
+</div>
+$weather
 </header>
 <main>
 <div class="mark" aria-hidden="true">$mark</div>
@@ -310,6 +359,7 @@ blockquote{font-size:var(--fs);max-width:21em;line-height:1.24;letter-spacing:-.
 <p class="by"><span class="en">$author_en</span><span class="ro">$author_ro</span></p>
 </main>
 <footer>
+<div class="year" role="img" aria-label="$pct% of the year has passed"><i style="width:$pct%"></i></div>
 <span><span class="en">Day $doy &middot; $left_en</span><span class="ro">Ziua $doy &middot; $left_ro</span></span>
 <span class="src"><span class="en">$source_en</span><span class="ro">$source_ro</span></span>
 <button id="lang" type="button"><span class="en">Română</span><span class="ro">English</span></button>
@@ -382,6 +432,8 @@ def main():
     iso = today.isoformat()
     doy = now.timetuple().tm_yday
     left = (date(today.year, 12, 31) - today).days
+    year_days = (date(today.year, 12, 31) - date(today.year, 1, 1)).days + 1
+    pct = round(doy / year_days * 100, 1)
     history = json.loads(HISTORY.read_text()) if HISTORY.exists() else []
     earlier = next((h for h in history if h.get("date") == iso), {})
 
@@ -427,6 +479,8 @@ def main():
         typeset_ro(q_ro) if q_ro else en
     )  # no translation: Romanian page shows the English quote
     esc = lambda s: html.escape(s, quote=False)
+    wx = fetch_weather()
+    weather = (f'<p class="wx"><span class="en">{esc(wx[0])}</span><span class="ro">{esc(wx[1])}</span></p>' if wx else "")
     (OUT / "index.html").write_text(
         PAGE.substitute(
             fonts=font_faces(),
@@ -442,6 +496,8 @@ def main():
             author_en=esc(a_en),
             author_ro=esc(a_ro),
             doy=doy,
+            pct=pct,
+            weather=weather,
             left_en="last day of the year"
             if left == 0
             else f"{left} day{'s' if left != 1 else ''} left this year",
