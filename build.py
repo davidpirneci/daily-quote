@@ -231,7 +231,7 @@ WMO = {
 
 
 def fetch_weather():
-    """Today's forecast. Returns (line_en, line_ro), or None if it fails."""
+    """Today's forecast. Returns (line_en, line_ro, sunrise, sunset), or None if it fails."""
     qs = urllib.parse.urlencode({
         "latitude": PLACE[0], "longitude": PLACE[1], "timezone": "Europe/Bucharest", "forecast_days": 1,
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset",
@@ -250,7 +250,7 @@ def fetch_weather():
         return None
     en = " · ".join(x for x in (sky_en, f"{lo} to {hi}", f"Sunrise {rise}", f"Sunset {sset}") if x)
     ro = " · ".join(x for x in (sky_ro, f"{lo} … {hi}", f"Răsărit {rise}", f"Apus {sset}") if x)
-    return en, ro
+    return en, ro, rise, sset
 
 
 LATIN = (
@@ -279,9 +279,8 @@ PAGE = Template("""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff" id="tc">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -292,13 +291,17 @@ PAGE = Template("""<!DOCTYPE html>
 var L = 'en';
 try { var p = new URLSearchParams(location.search).get('lang'); if (p === 'ro' || p === 'en') localStorage.setItem('lang', p); L = localStorage.getItem('lang') || 'en'; } catch (e) {}
 if (L === 'ro') { document.documentElement.classList.add('ro'); document.documentElement.lang = 'ro'; }
+/* Dark only on devices whose system is dark, and only if not switched to light. Light devices (the Boox) never go dark. */
+var T = null, SD = !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+try { T = localStorage.getItem('theme'); } catch (e) {}
+if (SD) { document.documentElement.classList.add('sysdark'); if (T !== 'light') document.documentElement.classList.add('dark'); }
 </script>
 <style>
 $fonts
 /* Boox first: pure black on white (grey dithers on e-ink), thick lines, no motion.
    Phones and laptops get a dark version only when the device asks for it. */
 :root{--bg:#fff;--ink:#000;--line:max(2px,.45vmin)}
-@media (prefers-color-scheme:dark){:root{--bg:#0e0e0e;--ink:#efede8}}
+html.dark{--bg:#0e0e0e;--ink:#efede8;color-scheme:dark}
 *{box-sizing:border-box;margin:0;min-width:0}
 html{background:var(--bg);color:var(--ink);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 html.ro .en,html:not(.ro) .ro{display:none!important}
@@ -319,6 +322,12 @@ footer{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:ce
 .year::after{content:"";flex:1;border-top:var(--line) solid var(--ink)}
 .src{justify-self:end;text-align:end}
 footer a{color:inherit;text-decoration-thickness:max(1.5px,.16vmin);text-underline-offset:.2em}
+.btns{display:flex;align-items:center;gap:.6em}
+#theme{display:none;align-items:center;justify-content:center;width:40px;height:40px;padding:0;color:var(--ink);background:var(--bg);
+  border:max(2px,.3vmin) solid var(--ink);border-radius:99px;cursor:pointer}
+html.sysdark #theme{display:inline-flex}
+#theme svg{width:20px;height:20px}
+#theme:focus-visible{outline:max(2px,.3vmin) solid var(--ink);outline-offset:3px}
 #lang{font:600 1em/1 L,Georgia,serif;color:var(--ink);background:var(--bg);border:max(2px,.3vmin) solid var(--ink);
   border-radius:99px;padding:.65em 1.15em;min-height:40px;cursor:pointer}
 #lang:active{background:var(--ink);color:var(--bg)}
@@ -337,17 +346,17 @@ blockquote{font-size:var(--fs);max-width:21em;line-height:1.24;letter-spacing:-.
   footer{grid-template-columns:minmax(0,1fr) auto}
   .src{grid-column:1/-1;grid-row:3;justify-self:start;text-align:start}
   .wx{padding-left:0}
-  #lang{min-height:44px}
+  #lang{min-height:44px}#theme{width:44px;height:44px}
 }
 /* Short landscape screens (phone on its side) */
 @media (max-height:500px) and (orientation:landscape){.mark{display:none}main{padding:1vmin 0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body data-date="$iso">
+<body data-date="$iso" data-rise="$rise" data-set="$sset">
 <header>
 <div class="top">
-<span class="hi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 18h20M6 18a6 6 0 0 1 12 0M12 5v3M4.2 10.2l2 2M19.8 10.2l-2 2M2.5 21.5h19"/></svg><span class="en" id="hi-en">Good morning</span><span class="ro" id="hi-ro">Bună dimineața</span></span>
+<span class="hi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="sky" d="M2 18h20M6 18a6 6 0 0 1 12 0M12 5v3M4.2 10.2l2 2M19.8 10.2l-2 2M2.5 21.5h19"/></svg><span class="en" id="hi-en">Good morning</span><span class="ro" id="hi-ro">Bună dimineața</span></span>
 <span><span class="en">$date_en</span><span class="ro">$date_ro</span></span>
 </div>
 $weather
@@ -362,7 +371,7 @@ $weather
 <div class="year" role="img" aria-label="$pct% of the year has passed"><i style="width:$pct%"></i></div>
 <span><span class="en">Day $doy &middot; $left_en</span><span class="ro">Ziua $doy &middot; $left_ro</span></span>
 <span class="src"><span class="en">$source_en</span><span class="ro">$source_ro</span></span>
-<button id="lang" type="button"><span class="en">Română</span><span class="ro">English</span></button>
+<span class="btns"><button id="theme" type="button" aria-label="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button><button id="lang" type="button"><span class="en">Română</span><span class="ro">English</span></button></span>
 </footer>
 <script>
 {
@@ -372,6 +381,34 @@ $weather
   const h = new Date().getHours();
   document.getElementById('hi-en').textContent = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   document.getElementById('hi-ro').textContent = h < 5 ? 'Noapte bună' : h < 12 ? 'Bună dimineața' : h < 18 ? 'Bună ziua' : 'Bună seara';
+  // Icon follows today's real sunrise and sunset (from the weather data; 7:00 and 17:00 if missing)
+  const mins = t => { const m = /^([0-9]{1,2}):([0-9]{2})$$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
+  const now = new Date(), n = now.getHours() * 60 + now.getMinutes();
+  const rise = mins(b.dataset.rise) ?? 420, set = mins(b.dataset.set) ?? 1020;
+  const SKY = {
+    moon: 'M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a7 7 0 0 0 10.7 10.7z',
+    rise: 'M2 18h20M6 18a6 6 0 0 1 12 0M12 5v3M4.2 10.2l2 2M19.8 10.2l-2 2M2.5 21.5h19',
+    sun: 'M16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4',
+    set: 'M2 18h20M6 18a6 6 0 0 1 12 0M12 3v6M9 6.5l3 3 3-3M2.5 21.5h19'
+  };
+  const phase = n < rise || n >= set + 30 ? 'moon' : n < Math.max(720, rise + 120) && n < set - 60 ? 'rise' : n < set - 60 ? 'sun' : 'set';
+  document.getElementById('sky').setAttribute('d', SKY[phase]);
+  // Light/dark switch, only shown on devices whose system is dark
+  const tc = document.getElementById('tc');
+  const paintTheme = () => { tc.content = root.classList.contains('dark') ? '#0e0e0e' : '#ffffff'; };
+  paintTheme();
+  document.getElementById('theme').addEventListener('click', () => {
+    const dark = !root.classList.contains('dark');
+    root.classList.toggle('dark', dark);
+    try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+    paintTheme();
+  });
+  if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', e => {
+    root.classList.toggle('sysdark', e.matches);
+    let t = null; try { t = localStorage.getItem('theme'); } catch (x) {}
+    root.classList.toggle('dark', e.matches && t !== 'light');
+    paintTheme();
+  });
   // Shrink the visible quote until everything fits on one screen (no scrolling on e-ink)
   const fit = () => {
     const q = [...document.querySelectorAll('.q')].find(e => e.offsetParent !== null);
@@ -497,6 +534,8 @@ def main():
             author_ro=esc(a_ro),
             doy=doy,
             pct=pct,
+            rise=wx[2] if wx else "",
+            sset=wx[3] if wx else "",
             weather=weather,
             left_en="last day of the year"
             if left == 0
